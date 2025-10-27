@@ -1,0 +1,74 @@
+name: Build and Deploy Custom Scratch
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout scratch-gui repo
+        uses: actions/checkout@v4
+        with:
+          repository: LLK/scratch-gui
+          ref: develop
+
+      - name: Install scratch-gui dependencies
+        run: npm install
+
+      # --- Установка расширения chatgpt2scratch ---
+      - name: Checkout chatgpt2scratch repo
+        uses: actions/checkout@v4
+        with:
+          repository: Iwwww/chatgpt2scratch
+          path: ./chatgpt2scratch
+
+      - name: Install chatgpt2scratch
+        # Секреты опциональны.
+        # Если они вам нужны, то убедитесь, что вы добавили AZURE_API_KEY и DOJO_KEY в настройки вашего репозитория.
+        env:
+          AZURE_API_KEY: ${{ secrets.AZURE_API_KEY }}
+          DOJO_KEY: ${{ secrets.DOJO_KEY }}
+        run: sh ./chatgpt2scratch/install.sh
+
+      - name: Checkout speech2scratch repo
+        uses: actions/checkout@v4
+        with:
+          repository: Iwwww/speech2scratch
+          path: ./speech2scratch
+
+      - name: Install speech2scratch
+        run: sh ./speech2scratch/install.sh
+
+      - name: Build Scratch with extensions
+        run: NODE_OPTIONS=--openssl-legacy-provider npm run build
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v4
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "build"
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
